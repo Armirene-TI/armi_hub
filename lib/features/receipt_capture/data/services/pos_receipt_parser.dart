@@ -114,7 +114,10 @@ class PosReceiptParser implements IReceiptParser {
   double? _extractTotalValue(List<String> lines) {
     for (var index = 0; index < lines.length; index++) {
       final line = lines[index];
-      if (!line.contains('TOTAL')) continue;
+      if (!RegExp(r'\bTOTAL\b').hasMatch(line) ||
+          RegExp(r'\bTOTAL\s*:?\s*(?:DE\s+)?(?:ITEMS?|ARTICULOS|PRODUCTOS|UNIDADES)\b').hasMatch(line)) {
+        continue;
+      }
 
       final amount = _extractAmountFromLine(line, relaxed: true);
       if (amount != null) return amount;
@@ -155,7 +158,10 @@ class PosReceiptParser implements IReceiptParser {
 
   int? _detectPaymentCode(String line) {
     final compact = _compact(line);
-    if (compact.contains('TRANSACCIONENLINEA') || compact.contains('ONLINE') || compact.contains('PSE')) {
+    if (compact.contains('TRANSACCIONENLINEA') ||
+        compact.contains('TRANSFERENCIA') ||
+        compact.contains('ONLINE') ||
+        compact.contains('PSE')) {
       return _paymentOnline;
     }
     if (compact.contains('EFECTIVO')) {
@@ -173,6 +179,7 @@ class PosReceiptParser implements IReceiptParser {
   String? _detectPaymentLabel(String line) {
     final compact = _compact(line);
     if (compact.contains('TRANSACCIONENLINEA')) return 'TRANSACCION EN LINEA';
+    if (compact.contains('TRANSFERENCIA')) return 'TRANSFERENCIA';
     if (compact.contains('ONLINE')) return 'ONLINE';
     if (compact.contains('PSE')) return 'PSE';
     if (compact.contains('EFECTIVO')) return 'EFECTIVO';
@@ -189,9 +196,7 @@ class PosReceiptParser implements IReceiptParser {
 
     String rawName = _extractAfterLabel(lines[customerIndex], RegExp(r'CLIENTE'));
 
-    if (rawName.isEmpty &&
-        customerIndex + 1 < lines.length &&
-        !_isAddressStopLine(lines[customerIndex + 1])) {
+    if (rawName.isEmpty && customerIndex + 1 < lines.length && !_isAddressStopLine(lines[customerIndex + 1])) {
       rawName = lines[customerIndex + 1];
     }
 
@@ -242,20 +247,49 @@ class PosReceiptParser implements IReceiptParser {
         line.startsWith('CEL') ||
         line.startsWith('HORA ENTREGA') ||
         line.startsWith('HORA DE ENTREGA') ||
+        _isDeliveryFooter(line) ||
         line.startsWith('PEDIDO CENTRAL') ||
         line.startsWith('DOMICILIO NO') ||
         line.startsWith('PEDIDO PLATAFORMA') ||
         line.startsWith('NIT');
   }
 
-  String? _extractPhone(List<String> lines) {
-    final regex = RegExp(r'\bCEL(?:ULAR)?\b\s*[:\-]?\s*([+0-9][0-9\s\-]{6,})');
+  bool _isDeliveryFooter(String line) {
+    return line.startsWith('ENTREGA') ||
+        line.startsWith('REPARTIDOR') ||
+        line.startsWith('ZONA') ||
+        line.startsWith('IMPUESTO') ||
+        line.startsWith('RESOLUCION') ||
+        line.startsWith('FECHA') ||
+        line.startsWith('AUTORIZADO') ||
+        line.startsWith('WEB PROVEEDOR') ||
+        RegExp(r'^[-_=]{3,}$').hasMatch(line);
+  }
 
-    for (final line in lines) {
-      final match = regex.firstMatch(line);
+  String? _extractPhone(List<String> lines) {
+    final customerIndex = lines.indexWhere((line) => line.contains('CLIENTE'));
+    final customerLines = customerIndex < 0
+        ? lines
+        : lines.skip(customerIndex).takeWhile((line) => !_isDeliveryFooter(line)).toList();
+    final cellRegex = RegExp(r'\bCEL(?:ULAR)?\b\.?\s*[:\-]?\s*([+0-9][0-9\s\-]{6,})');
+
+    for (final line in customerLines) {
+      final match = cellRegex.firstMatch(line);
       if (match == null) continue;
       final normalized = _normalizePhone(match.group(1)!);
       if (normalized != null) return normalized;
+    }
+
+    // TELEFONO en el encabezado pertenece al comercio; solo se usa TEL/TELEF
+    // cuando aparece dentro del bloque del cliente.
+    if (customerIndex >= 0) {
+      final telephoneRegex = RegExp(r'^TEL(?:EF(?:ONO)?)?\b\.?\s*[:\-]?\s*([+0-9][0-9\s\-]{6,})');
+      for (final line in customerLines) {
+        final match = telephoneRegex.firstMatch(line);
+        if (match == null) continue;
+        final normalized = _normalizePhone(match.group(1)!);
+        if (normalized != null) return normalized;
+      }
     }
 
     return null;
@@ -323,17 +357,11 @@ class PosReceiptParser implements IReceiptParser {
   }
 
   String? _extractOrderCentralId(String text) {
-    return _firstGroup(
-      text,
-      RegExp(r'PEDIDO\s+CENTRAL\s*[:#]?\s*([0-9]{4,})'),
-    );
+    return _firstGroup(text, RegExp(r'PEDIDO\s+CENTRAL\s*[:#]?\s*([0-9]{4,})'));
   }
 
   String? _extractPlatformOrderId(String text) {
-    return _firstGroup(
-      text,
-      RegExp(r'PEDIDO\s+PLATAFORMA\s*#?\s*[: ]\s*([0-9]{4,})'),
-    );
+    return _firstGroup(text, RegExp(r'PEDIDO\s+PLATAFORMA\s*#?\s*[: ]\s*([0-9]{4,})'));
   }
 
   String _extractAfterLabel(String line, RegExp labelPattern) {

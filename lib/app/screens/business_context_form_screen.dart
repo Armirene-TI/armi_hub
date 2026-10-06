@@ -1,3 +1,4 @@
+import 'package:armi_hub/core/config/business_config.dart';
 import 'package:armi_hub/core/theme/brand_colors.dart';
 import 'package:armi_hub/features/app_context/domain/entities/branch_office.dart';
 import 'package:armi_hub/features/app_context/domain/entities/business_context.dart';
@@ -24,9 +25,6 @@ class BusinessContextFormScreen extends StatefulWidget {
 }
 
 class _BusinessContextFormScreenState extends State<BusinessContextFormScreen> {
-  static const int _kokoricoBusinessId = 10345;
-  static const String _kokoricoName = 'Kokoriko';
-
   final _formKey = GlobalKey<FormState>();
 
   bool _isSaving = false;
@@ -62,10 +60,13 @@ class _BusinessContextFormScreenState extends State<BusinessContextFormScreen> {
     });
 
     try {
-      final branches = await widget.loadBranchOffices(_kokoricoBusinessId);
+      final branches = await widget.loadBranchOffices(BusinessConfig.businessId);
       if (!mounted) return;
 
-      final parsedStoreId = int.tryParse(widget.initialContext?.storeId ?? '');
+      final initialContext = widget.initialContext;
+      final parsedStoreId = initialContext?.businessId == BusinessConfig.businessId
+          ? int.tryParse(initialContext?.storeId ?? '')
+          : null;
       BranchOffice? matching;
       if (parsedStoreId != null) {
         for (final branch in branches) {
@@ -152,7 +153,7 @@ class _BusinessContextFormScreenState extends State<BusinessContextFormScreen> {
 
     if (_branches.isEmpty) {
       return _ErrorState(
-        message: 'No hay tiendas disponibles para Kokoriko.',
+        message: 'No hay tiendas disponibles para ${BusinessConfig.businessName}.',
         buttonLabel: 'Recargar',
         onPressed: _fetchBranchOffices,
       );
@@ -176,7 +177,7 @@ class _BusinessContextFormScreenState extends State<BusinessContextFormScreen> {
                 const Text('Comercio activo', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
                 const SizedBox(height: 8),
                 TextFormField(
-                  initialValue: '$_kokoricoName ($_kokoricoBusinessId)',
+                  initialValue: '${BusinessConfig.businessName} (${BusinessConfig.businessId})',
                   enabled: false,
                   decoration: const InputDecoration(labelText: 'Comercio'),
                 ),
@@ -240,9 +241,9 @@ class _BusinessContextFormScreenState extends State<BusinessContextFormScreen> {
                     });
 
                     final payload = BusinessContext(
-                      businessId: _kokoricoBusinessId,
+                      businessId: BusinessConfig.businessId,
                       storeId: branch.storeId,
-                      businessName: _kokoricoName,
+                      businessName: BusinessConfig.businessName,
                       storeName: branch.name,
                       storeCity: _normalizeCityName(branch.city),
                     );

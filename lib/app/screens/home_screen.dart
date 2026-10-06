@@ -85,7 +85,7 @@ class HomeScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${contextData.businessName ?? 'Kokoriko'}  •  ID tienda ${contextData.storeId}',
+                          '${contextData.businessName ?? 'Comercio'}  •  ID tienda ${contextData.storeId}',
                           style: const TextStyle(color: Color(0xFF5C6570), fontSize: 13),
                         ),
                         const SizedBox(height: 8),

@@ -1,3 +1,4 @@
+import 'package:armi_hub/core/config/business_config.dart';
 import 'package:armi_hub/features/app_context/domain/entities/business_context.dart';
 import 'package:armi_hub/features/app_context/domain/repositories/app_context_repository.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -41,7 +42,8 @@ class AppContextRepositoryImpl implements AppContextRepository {
     final storeName = prefs.getString(_storeNameKey);
     final storeCity = prefs.getString(_storeCityKey);
 
-    if (businessId == null || storeId == null || storeId.trim().isEmpty) {
+    // Al instalar esta variante sobre otra, solicitar de nuevo la sucursal.
+    if (businessId == null || businessId != BusinessConfig.businessId || storeId == null || storeId.trim().isEmpty) {
       return null;
     }
 

@@ -9,6 +9,7 @@ import 'package:armi_hub/features/order_creation/domain/repositories/orders_repo
 import 'package:armi_hub/features/order_creation/domain/use_cases/create_order_from_receipt_use_case.dart';
 import 'package:armi_hub/features/receipt_capture/domain/entities/receipt_capture_result.dart';
 import 'package:armi_hub/features/receipt_capture/domain/entities/receipt_data.dart';
+import 'package:armi_hub/features/receipt_capture/data/services/pos_receipt_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -100,6 +101,55 @@ void main() {
   });
 
   group('CreateOrderFromReceiptUseCase.submitOrder', () {
+    test('envia el contexto de Grill Station con los datos de una comanda Toteat', () async {
+      final repository = _FakeOrdersRepository();
+      final useCase = CreateOrderFromReceiptUseCase(ordersRepository: repository);
+      // Transcripcion anonimizada: no realiza llamadas al backend.
+      final receipt = PosReceiptParser().parse('''
+Total items: 3
+TOTAL FACTURA: 98.900
+FORMA DE PAGO: CONTADO
+MEDIO DE PAGO: Transferencia 98.900
++++ DELIVERY D-101 +++
+CLIENTE: CLIENTE PRUEBA
+TELEF: 3000000001
+DIRECCION: CALLE DE PRUEBA 10
+DEPTO/OF: APTO 502
+ENTREGA: miercoles 23 12:51 p. m.
+''');
+      final draft = useCase.buildInitialDraft(
+        captureResult: ReceiptCaptureResult.success(
+          imagePath: '/tmp/grill-receipt.jpg',
+          optimizedImagePath: '/tmp/grill-receipt.jpg',
+          receiptData: receipt.receiptData,
+        ),
+        context: const BusinessContext(
+          businessId: 10585,
+          businessName: 'THE GRILL STATION BURGER',
+          storeId: '6510',
+          storeName: 'THE GRILL STATION BURGER - POBLADO',
+          storeCity: 'MEDELLIN',
+        ),
+      );
+
+      final order = await useCase.submitOrder(draft);
+
+      final payload = repository.lastRequest!.toJson();
+      expect(payload['business_id'], 10585);
+      expect(payload['store_id'], '6510');
+      expect(payload['city'], 'MEDELLIN');
+      expect(payload['total_value'], 98900);
+      expect(payload['payment_method'], 3);
+      expect(payload['phone'], '3000000001');
+      expect(payload['address'], contains('APTO 502'));
+      expect(payload['address'], isNot(contains('ENTREGA')));
+      expect(payload['url_image'], 'https://img.test/ticket.jpg');
+      expect(order.businessName, 'THE GRILL STATION BURGER');
+      expect(order.storeId, '6510');
+      expect(repository.savedOrders.single.businessId, 10585);
+      expect(repository.updatedOrders.single.businessId, 10585);
+    });
+
     test('guarda orderId publico cuando backend confirma CREATED', () async {
       final repository = _FakeOrdersRepository(
         createOrderResult: const CreateOrderResult(
@@ -187,10 +237,12 @@ class _FakeOrdersRepository implements OrdersRepository {
   final List<ScannedOrder> updatedOrders = <ScannedOrder>[];
   int uploadCalls = 0;
   int createCalls = 0;
+  CreateOrderRequest? lastRequest;
 
   @override
   Future<CreateOrderResult> createSignatureOrder(CreateOrderRequest request) {
     createCalls += 1;
+    lastRequest = request;
     return Future<CreateOrderResult>.value(_createOrderResult);
   }
 
