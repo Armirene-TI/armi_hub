@@ -9,12 +9,14 @@ class BranchOfficeRepositoryImpl implements BranchOfficeRepository {
 
   final ApiClient _apiClient;
 
-  static const String _monitorBaseUrl = 'https://armi-business-monitor-dot-armirene-369418.uc.r.appspot.com';
+  // business-monitor en k8s por la entrada pública. El App Engine (armi-business-monitor-dot-...appspot.com/monitor)
+  // desde el 23-nov-2026 es solo un proxy hacia aquí y se va a apagar.
+  static const String _monitorBaseUrl = 'https://tu-armi.com/business-monitor';
   static const String _apiKey = '87efc80c-f21a-4e76-8a80-7eae5575720c';
 
   @override
   Future<List<BranchOffice>> getBranchOffices({required int businessId}) async {
-    final url = '$_monitorBaseUrl/monitor/branchOffice/all/$businessId';
+    final url = '$_monitorBaseUrl/branchOffice/all/$businessId';
 
     final response = await _apiClient.getJsonFromAbsoluteUrl(
       url,
